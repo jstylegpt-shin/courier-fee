@@ -28,7 +28,9 @@ input:focus,select:focus,textarea:focus{border-color:var(--accent)}
 .photos{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
 .ph{position:relative;aspect-ratio:1;border-radius:var(--r);overflow:hidden;background:var(--bg);border:1px solid var(--line)}
 .ph img{width:100%;height:100%;object-fit:cover;display:block}
-.ph .pdf{display:flex;align-items:center;justify-content:center;height:100%;font-size:12px;color:var(--sub)}
+.ph .pdf{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;font-size:12px;color:var(--sub);padding:4px;text-align:center;gap:2px}
+.ph .pdf b{font-size:13px;color:var(--ok)}.ph .pdf span{font-size:10px;word-break:break-all;line-height:1.2;max-height:2.4em;overflow:hidden}
+.hint{font-size:12px;color:var(--sub);margin:-2px 0 8px}
 .ph button{position:absolute;top:4px;right:4px;width:24px;height:24px;border-radius:50%;border:0;background:rgba(0,0,0,.6);color:#fff;font-size:14px;line-height:24px;padding:0;cursor:pointer}
 .add{aspect-ratio:1;border:1.5px dashed var(--muted);border-radius:var(--r);display:flex;flex-direction:column;align-items:center;justify-content:center;color:var(--sub);font-size:12px;cursor:pointer;background:transparent}
 .add span{font-size:24px;line-height:1}
@@ -57,7 +59,7 @@ h2{font-size:15px;margin:26px 0 8px;font-weight:700}
 </head>
 <body>
 <div class="wrap" id="app"><div class="load">불러오는 중…</div></div>
-<input type="file" id="file" accept="image/*,application/pdf" multiple hidden>
+<input type="file" id="file" accept="image/*,application/pdf,.pdf,.xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv" multiple hidden>
 <script>
 const API = "https://myjtrwfmdqyzslojyqsa.supabase.co/functions/v1/courier-api";
 const STATUS = {submitted:"본사 확인 대기", confirmed:"확인완료", rejected:"반려"};
@@ -104,15 +106,19 @@ function selectMonth(m, msg){
   render(msg);
 }
 
+function tileInner(kind, url, label){
+  if (kind === "image") return `<img src="${esc(url)}" alt="">`;
+  return `<div class="pdf"><b>${kind === "pdf" ? "PDF" : "엑셀"}</b><span>${esc(label || "")}</span></div>`;
+}
 function photoTiles(){
   const sub = data.submissions.find(s => s.month === current);
   const olds = (sub?.photos || []).filter(p => keep.includes(p.id)).map(p => `
-    <div class="ph">${p.pdf ? `<div class="pdf">PDF</div>` : `<img src="${esc(p.url)}" alt="">`}
-    <button type="button" aria-label="사진 삭제" data-del-old="${p.id}">×</button></div>`);
+    <div class="ph">${tileInner(p.kind || (p.pdf ? "pdf" : "image"), p.url, (p.ext || "").toUpperCase())}
+    <button type="button" aria-label="파일 삭제" data-del-old="${p.id}">×</button></div>`);
   const news = newFiles.map((f,i) => `
-    <div class="ph">${f.type === "application/pdf" ? `<div class="pdf">PDF</div>` : `<img src="${f._url}" alt="">`}
-    <button type="button" aria-label="사진 삭제" data-del-new="${i}">×</button></div>`);
-  return [...olds, ...news, `<button type="button" class="add" id="addBtn"><span>+</span>사진 추가</button>`].join("");
+    <div class="ph">${tileInner(f._kind, f._url, f.name)}
+    <button type="button" aria-label="파일 삭제" data-del-new="${i}">×</button></div>`);
+  return [...olds, ...news, `<button type="button" class="add" id="addBtn"><span>+</span>파일 추가</button>`].join("");
 }
 
 function render(msg){
@@ -133,10 +139,11 @@ function render(msg){
     <label class="f" for="amount">택배비 합계 (원)</label>
     <input type="text" id="amount" inputmode="numeric" placeholder="0" value="${sub ? won(sub.amount) : ""}">
     <div class="sup">본사 지원 예정 <b id="sup">0원</b></div>
-    <label class="f">증빙 사진 (운송장·영수증·세금계산서)</label>
+    <label class="f">증빙 파일 (운송장·영수증·세금계산서)</label>
+    <div class="hint">사진, PDF, 엑셀(xlsx·xls·csv) 파일을 올릴 수 있습니다. 화면 캡처는 글자가 잘 보이게 확대해서 찍어 주세요. (1개당 10MB까지)</div>
     <div class="photos" id="photos">${photoTiles()}</div>
     <div class="notice"><b>꼭 확인해 주세요</b>
-      · 증빙 사진을 첨부하지 않거나 허위 사진을 올리면 택배비를 지원받을 수 없습니다.<br>
+      · 증빙 자료를 첨부하지 않거나 허위 자료를 올리면 택배비를 지원받을 수 없습니다.<br>
       · 고객 발송 건이 아닌 택배비를 청구한 사실이 확인되면 계약 위반으로 처리됩니다.</div>
     <label class="agree"><input type="checkbox" id="agree"> 위 내용을 확인했으며, 고객 발송 건만 제출합니다.</label>
     <label class="f" for="memo">메모 (선택)</label>
@@ -183,28 +190,48 @@ function refreshPhotos(){
   document.getElementById("err").textContent = "";
 }
 
+const EXT_KIND = {jpg:"image",jpeg:"image",png:"image",webp:"image",heic:"image",heif:"image",pdf:"pdf",xlsx:"excel",xls:"excel",csv:"excel"};
+function kindOfFile(f){
+  const ext = (f.name.match(/\.([a-z0-9]+)$/i)?.[1] || "").toLowerCase();
+  if (EXT_KIND[ext]) return EXT_KIND[ext];
+  if (f.type.startsWith("image/")) return "image";
+  if (f.type === "application/pdf") return "pdf";
+  if (/spreadsheet|ms-excel|text\/csv/.test(f.type)) return "excel";
+  return null;
+}
 fileInput.addEventListener("change", async () => {
+  const bad = [];
   for (const f of fileInput.files) {
-    const c = await shrink(f);
-    c._url = URL.createObjectURL(c);
+    const kind = kindOfFile(f);
+    if (!kind) { bad.push(`${f.name}: 사진·PDF·엑셀 파일만 올릴 수 있습니다.`); continue; }
+    const c = kind === "image" ? await prepImage(f) : f;
+    if (c.size > 10*1024*1024) { bad.push(`${f.name}: 10MB를 넘어서 올릴 수 없습니다.`); continue; }
+    c._kind = kind;
+    c._url = kind === "image" ? URL.createObjectURL(c) : "";
     newFiles.push(c);
   }
   fileInput.value = "";
   refreshPhotos();
+  if (bad.length) document.getElementById("err").textContent = bad.join(" / ");
 });
 
-// 큰 사진은 업로드 전에 줄이기 (실패하면 원본 그대로)
-async function shrink(f){
-  if (!f.type.startsWith("image/") || f.size < 600*1024) return f;
+// 사진 처리: 글자가 깨지지 않도록 원본을 그대로 올림.
+// 아이폰 HEIC 사진(PC에서 안 보임)은 JPG로 바꾸고, 8MB가 넘는 사진만 화질을 유지하며 크기를 줄임.
+async function prepImage(f){
+  const heic = /\.(heic|heif)$/i.test(f.name) || /heic|heif/.test(f.type);
+  if (!heic && f.size <= 8*1024*1024) return f;
   try {
     const bmp = await createImageBitmap(f);
-    const s = Math.min(1, 2000 / Math.max(bmp.width, bmp.height));
-    const cv = document.createElement("canvas");
-    cv.width = Math.round(bmp.width*s); cv.height = Math.round(bmp.height*s);
-    cv.getContext("2d").drawImage(bmp, 0, 0, cv.width, cv.height);
-    const blob = await new Promise(r => cv.toBlob(r, "image/jpeg", 0.85));
-    return blob ? new File([blob], "photo.jpg", {type:"image/jpeg"}) : f;
-  } catch { return f; }
+    for (const [maxSide, q] of [[5000, 0.92], [4000, 0.9], [3200, 0.88]]) {
+      const s = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));
+      const cv = document.createElement("canvas");
+      cv.width = Math.round(bmp.width*s); cv.height = Math.round(bmp.height*s);
+      cv.getContext("2d").drawImage(bmp, 0, 0, cv.width, cv.height);
+      const blob = await new Promise(r => cv.toBlob(r, "image/jpeg", q));
+      if (blob && blob.size <= 9.5*1024*1024) return new File([blob], f.name.replace(/\.[^.]+$/, "") + ".jpg", {type:"image/jpeg"});
+    }
+  } catch { /* 변환 불가 시 원본 */ }
+  return f;
 }
 
 async function submit(){
@@ -213,7 +240,7 @@ async function submit(){
   const qty = digits($("qty").value), amount = digits($("amount").value);
   if (qty === "") return err("택배 수량을 입력해 주세요.");
   if (amount === "") return err("택배비 합계를 입력해 주세요.");
-  if (keep.length + newFiles.length === 0) return err("증빙 사진을 첨부해 주세요. 사진이 없으면 제출할 수 없습니다.");
+  if (keep.length + newFiles.length === 0) return err("증빙 파일(사진·PDF·엑셀)을 첨부해 주세요. 파일이 없으면 제출할 수 없습니다.");
   if (!$("agree").checked) return err("안내 사항을 확인하고 체크해 주세요.");
   const fd = new FormData();
   fd.append("action","store_submit"); fd.append("token",TOKEN); fd.append("month",current);

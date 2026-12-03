@@ -64,6 +64,17 @@ tfoot td{font-weight:700;border-bottom:0}
 .lb-stage{flex:1;position:relative;display:flex;align-items:center;justify-content:center;min-height:0;padding:0 64px 12px}
 .lb-stage img{max-width:100%;max-height:100%;object-fit:contain;border-radius:4px;background:#fff}
 .lb-stage iframe{width:100%;height:100%;border:0;background:#fff;border-radius:4px}
+.xl{width:100%;height:100%;display:flex;flex-direction:column;background:#fff;color:#111;border-radius:4px;overflow:hidden}
+.xl-tabs{display:flex;gap:4px;padding:6px;background:#eee;flex-wrap:wrap}
+.xl-tabs button{border:1px solid #ccc;background:#fff;color:#111;border-radius:6px;padding:4px 10px;font-size:12px;cursor:pointer}
+.xl-tabs button.on{background:#1f5fbf;color:#fff;border-color:#1f5fbf}
+.xl-body{flex:1;overflow:auto}
+.xl table{border-collapse:collapse;font-size:12px;min-width:0}
+.xl td,.xl th{border:1px solid #ddd;padding:3px 6px;white-space:nowrap;text-align:left;color:#111}
+.xl th{background:#f3f3f3;font-weight:500;position:sticky;top:0}
+.xl .more{padding:8px;font-size:12px;color:#666}
+.lb-msg{background:#fff;color:#111;border-radius:8px;padding:20px;max-width:420px;text-align:center;line-height:1.6}
+.thumbs .pdf b{display:block;font-size:13px}
 .lb-nav{position:absolute;top:50%;transform:translateY(-50%);width:48px;height:48px;border-radius:50%;border:0;background:rgba(255,255,255,.16);color:#fff;font-size:26px;line-height:48px;padding:0;cursor:pointer}
 .lb-nav:hover{background:rgba(255,255,255,.28)}.lb-nav[hidden]{display:none}
 .lb-prev{left:10px}.lb-next{right:10px}
@@ -181,7 +192,7 @@ async function openDetail(id){
   try { photos = (await call({action:"admin_detail", id})).photos; } catch(e){ box.innerHTML = `<div class="err">${esc(e.message)}</div>`; return; }
   box.innerHTML = `<div class="dgrid">
     <div>
-      <div class="thumbs">${photos.map((p,i) => `<a href="${esc(p.url)}" data-lb="${i}">${p.pdf ? `<div class="pdf">PDF</div>` : `<img src="${esc(p.url)}" alt="증빙 사진">`}<span class="no">${i+1}/${photos.length}</span></a>`).join("") || `<div class="err">첨부된 사진이 없습니다.</div>`}</div>
+      <div class="thumbs">${photos.map((p,i) => `<a href="${esc(p.url)}" data-lb="${i}">${fkind(p) === "image" ? `<img src="${esc(p.url)}" alt="증빙 사진">` : `<div class="pdf"><b>${fkind(p) === "pdf" ? "PDF" : "엑셀"}</b></div>`}<span class="no">${i+1}/${photos.length}</span></a>`).join("") || `<div class="err">첨부된 파일이 없습니다.</div>`}</div>
       ${r.memo ? `<div class="memo">매장 메모: ${esc(r.memo)}</div>` : ""}
       ${r.status==="rejected" ? `<div class="memo">반려 사유: ${esc(r.reject_reason)}</div>` : ""}
     </div>
@@ -235,7 +246,7 @@ const lbEl = id => document.getElementById(id);
 function lbOpen(list, i, title){
   if (!list.length) return;
   LB.list = list; LB.i = i; LB.title = title;
-  lbEl("lbStrip").innerHTML = list.length > 1 ? list.map((p,k) => `<button data-k="${k}" aria-label="${k+1}번째">${p.pdf ? "PDF" : `<img src="${esc(p.url)}" alt="">`}</button>`).join("") : "";
+  lbEl("lbStrip").innerHTML = list.length > 1 ? list.map((p,k) => `<button data-k="${k}" aria-label="${k+1}번째">${fkind(p) === "image" ? `<img src="${esc(p.url)}" alt="">` : (fkind(p) === "pdf" ? "PDF" : "엑셀")}</button>`).join("") : "";
   lbEl("lbStrip").querySelectorAll("[data-k]").forEach(b => b.onclick = () => lbGo(Number(b.dataset.k)));
   lbEl("lb").classList.add("on"); document.body.style.overflow = "hidden";
   lbShow();
@@ -245,11 +256,38 @@ function lbShow(){
   lbEl("lbTitle").textContent = `${LB.title} · ${LB.i+1} / ${n}`;
   lbEl("lbOrig").href = p.url || "#";
   lbEl("lbBody").innerHTML = !p.url ? `<div>파일을 불러올 수 없습니다. 새로고침해 주세요.</div>`
-    : p.pdf ? `<iframe src="${esc(p.url)}" title="PDF"></iframe>` : `<img src="${esc(p.url)}" alt="증빙 사진 ${LB.i+1}">`;
+    : fkind(p) === "pdf" ? `<iframe src="${esc(p.url)}" title="PDF"></iframe>`
+    : fkind(p) === "excel" ? `<div class="xl"><div class="xl-body"><div class="more">엑셀 파일 불러오는 중…</div></div></div>`
+    : `<img src="${esc(p.url)}" alt="증빙 사진 ${LB.i+1}">`;
+  if (p.url && fkind(p) === "excel") lbExcel(p, LB.i);
+  const im = lbEl("lbBody").querySelector("img");
+  if (im) im.onerror = () => { lbEl("lbBody").innerHTML = `<div class="lb-msg">이 사진 형식(${esc((p.ext || "").toUpperCase())})은 브라우저에서 미리보기가 되지 않습니다.<br>위의 <b>원본 새 창</b>을 눌러 내려받아 확인해 주세요.</div>`; };
   lbEl("lbPrev").hidden = lbEl("lbNext").hidden = n < 2;
   lbEl("lbStrip").querySelectorAll("[data-k]").forEach(b => b.classList.toggle("cur", Number(b.dataset.k) === LB.i));
   const cur = lbEl("lbStrip").querySelector(".cur"); if (cur) cur.scrollIntoView({block:"nearest", inline:"center"});
   [LB.i+1, LB.i-1].forEach(k => { const q = LB.list[(k+n)%n]; if (q && !q.pdf && q.url) new Image().src = q.url; });
+}
+const fkind = p => p.kind || (p.pdf ? "pdf" : "image");
+// 엑셀 첨부: 내려받아 시트 내용을 표로 보여줌 (원본은 '원본 새 창'으로 다운로드)
+async function lbExcel(p, idx){
+  const body = () => lbEl("lbBody").querySelector(".xl");
+  try {
+    const buf = await (await fetch(p.url)).arrayBuffer();
+    if (LB.i !== idx || !body()) return;
+    const wb = XLSX.read(buf, {type:"array", cellDates:true});
+    const show = name => {
+      const rows = XLSX.utils.sheet_to_json(wb.Sheets[name], {header:1, raw:false, defval:""});
+      const cols = rows.reduce((m, r) => Math.max(m, r.length), 0), lim = 1000;
+      const head = `<tr><th></th>${Array.from({length:cols}, (_, c) => `<th>${XLSX.utils.encode_col(c)}</th>`).join("")}</tr>`;
+      const trs = rows.slice(0, lim).map((r, i) => `<tr><th>${i+1}</th>${Array.from({length:cols}, (_, c) => `<td>${esc(r[c] ?? "")}</td>`).join("")}</tr>`).join("");
+      body().innerHTML = `${wb.SheetNames.length > 1 ? `<div class="xl-tabs">${wb.SheetNames.map(n => `<button data-sh="${esc(n)}" class="${n === name ? "on" : ""}">${esc(n)}</button>`).join("")}</div>` : ""}
+        <div class="xl-body"><table>${head}${trs}</table>${rows.length > lim ? `<div class="more">앞의 ${lim}행만 표시했습니다. 전체는 원본 새 창으로 확인해 주세요.</div>` : ""}${!rows.length ? `<div class="more">빈 시트입니다.</div>` : ""}</div>`;
+      body().querySelectorAll("[data-sh]").forEach(b => b.onclick = e => { e.stopPropagation(); show(b.dataset.sh); });
+    };
+    show(wb.SheetNames[0]);
+  } catch (e) {
+    if (LB.i === idx && body()) body().innerHTML = `<div class="more">엑셀 미리보기를 열 수 없습니다. 원본 새 창으로 내려받아 확인해 주세요.</div>`;
+  }
 }
 function lbGo(i){ const n = LB.list.length; LB.i = (i + n) % n; lbShow(); }
 function lbClose(){ lbEl("lb").classList.remove("on"); lbEl("lbBody").innerHTML = ""; document.body.style.overflow = ""; }
