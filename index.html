@@ -88,6 +88,10 @@ async function load(msg){
   try { data = await call({action:"store_info", token:TOKEN}); }
   catch(e){ app.innerHTML = `<div class="card"><h1>접속할 수 없습니다</h1><p class="locked">${esc(e.message)}</p></div>`; return; }
   document.title = `택배비 제출 · ${data.store.name}`;
+  // 정산 월 정렬: 전월(지금 제출 기간인 달)을 맨 위·기본 선택으로, 당월은 그 다음
+  const nowM = new Date(Date.now() + 9*3600e3).toISOString().slice(0,7), prevM = addM(nowM, -1);
+  const rank = x => x.month === prevM ? 0 : x.month === nowM ? 1 : 2;
+  data.months.sort((x, y) => rank(x) - rank(y) || (x.month < y.month ? 1 : -1));
   const m = data.months.find(x => x.month === current) ? current : data.months[0]?.month;
   selectMonth(m, msg);
 }
