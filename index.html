@@ -90,7 +90,7 @@ async function load(msg){
   try { data = await call({action:"store_info", token:TOKEN}); }
   catch(e){ app.innerHTML = `<div class="card"><h1>접속할 수 없습니다</h1><p class="locked">${esc(e.message)}</p></div>`; return; }
   document.title = `택배비 제출 · ${data.store.name}`;
-  // 택배 발송월 정렬: 전월(지금 제출 기간인 달)을 맨 위·기본 선택으로, 당월은 그 다음
+  // 택배 보낸 달 정렬: 전월(지금 제출 기간인 달)을 맨 위·기본 선택으로, 당월은 그 다음
   const nowM = new Date(Date.now() + 9*3600e3).toISOString().slice(0,7), prevM = addM(nowM, -1);
   const rank = x => x.month === prevM ? 0 : x.month === nowM ? 1 : 2;
   data.months.sort((x, y) => rank(x) - rank(y) || (x.month < y.month ? 1 : -1));
@@ -132,7 +132,7 @@ function render(msg){
     <div class="dead">${mLabel(current)} 발송분 마감 ${dLabel(mInfo.deadline)}까지</div>
     <div class="info">택배비는 <b>익월 지원</b>입니다. ${Number(current.slice(5))}월에 발송한 택배비는 ${settleLabel(current)}됩니다.</div>
     ${sub?.status === "rejected" ? `<div class="rej"><b>본사 반려</b> ${esc(sub.reject_reason)}<br>내용을 고쳐서 다시 제출해 주세요.</div>` : ""}
-    <label class="f" for="month">택배 발송월</label>
+    <label class="f" for="month">택배 보낸 달</label>
     <div class="hint">택배를 실제로 보낸 달을 선택해 주세요.</div>
     <select id="month">${data.months.map(x => `<option value="${x.month}" ${x.month===current?"selected":""}>${mLabel(x.month)}</option>`).join("")}</select>
     <label class="f" for="qty">택배 수량 (건)</label>
